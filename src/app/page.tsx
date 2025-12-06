@@ -1,18 +1,80 @@
-import { Suspense } from 'react'
-import HomeClient from './HomeClient'
+// src/app/page.tsx
+'use client'
 
-export default function HomePage() {
+import { Suspense, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import ProductCard, { type Product } from '@/components/ProductCard'
+
+// 🔹 실제 로직 들어가는 컴포넌트 (여기에서 useSearchParams 사용)
+function HomeContent() {
+  const params = useSearchParams()
+
+  // 원래 쿼리(소문자 + trim)
+  const rawQuery = (params.get('q') ?? '').toLowerCase().trim()
+  // 공백 제거 버전 (띄어쓰기 무시 검색용)
+  const normalizedQuery = rawQuery.replace(/\s+/g, '')
+
+  const [items, setItems] = useState<Product[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    async function load() {
+      const res = await fetch('/api/listings')
+      const data = await res.json()
+      console.log('listings from api:', data)
+      setItems(data)
+      setLoading(false)
+    }
+    load()
+  }, [])
+
+  const filtered = useMemo(() => {
+    if (!normalizedQuery) return items
+
+    return items.filter((p) => {
+      const name = (p.name ?? '').toLowerCase()
+
+      // 1) 원본 이름에서 공백 포함 검색
+      const hitOriginal = name.includes(rawQuery)
+
+      // 2) 공백 제거 후 검색 (위닝 글러브 vs 위닝글러브)
+      const normalizedName = name.replace(/\s+/g, '')
+      const hitNoSpace = normalizedName.includes(normalizedQuery)
+
+      return hitOriginal || hitNoSpace
+    })
+  }, [items, rawQuery, normalizedQuery])
+
+  return (
+    <section className="py-10">
+      <div className="max-w-[1100px] mx-auto px-4">
+        {loading ? (
+          <p className="text-gray-500">불러오는 중...</p>
+        ) : filtered.length === 0 ? (
+          <p className="text-gray-500">검색 결과가 없습니다.</p>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-6">
+            {filtered.map((p) => (
+              <ProductCard key={p.id} {...p} />
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
+// 🔹 페이지 컴포넌트: HomeContent를 Suspense로 감싸줌
+export default function Page() {
   return (
     <Suspense
       fallback={
-        <section className="py-10">
-          <div className="max-w-[1100px] mx-auto px-4">
-            <p className="text-gray-500">불러오는 중...</p>
-          </div>
-        </section>
+        <div className="min-h-screen flex items-center justify-center">
+          로딩 중...
+        </div>
       }
     >
-      <HomeClient />
+      <HomeContent />
     </Suspense>
   )
 }
